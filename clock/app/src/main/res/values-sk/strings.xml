@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">My simple time and date</string>
+    <string name="widget_name">My simple time and date</string>
+    <string name="widget_description">Zobrazuje digitálny čas a dátum priamo zo systému bez potreby internetu.</string>
+    <string name="settings">Nastavenie</string>
+    <string name="widget_preview">NÁHĽAD WIDGETU</string>
+    <string name="offline_title">Funguje 100% Offline</string>
+    <string name="offline_desc">Čas a dátum sa načítavajú priamo zo systému zariadenia bez internetu.</string>
+    <string name="add_widget_button">Pridať nový widget na domovskú obrazovku</string>
+    <string name="close_app_button">Zatvoriť aplikáciu</string>
+    <string name="widget_instruction">Widget môžete pridať aj dlhým podržaním prsta na domovskej obrazovke, výberom položky \'Widgety\' a vyhľadaním \'My simple time and date\'.</string>
+    <string name="config_title">Nastavenie widgetu</string>
+    <string name="config_desc">Prispôsobte si relatívnu veľkosť a pozadie. Veľkosť widgetu sa prispôsobí automaticky.</string>
+    <string name="time_size_label">Veľkosť času: %d %%</string>
+    <string name="date_size_label">Veľkosť dátumu: %d %%</string>
+    <string name="bg_color_label">Pozadie widgetu</string>
+    <string name="save_changes">Uložiť zmeny</string>
+    <string name="save_and_add_widget">Uložiť a pridať widget</string>
+</resources>
