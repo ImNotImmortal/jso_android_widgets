@@ -24,18 +24,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.clock.ui.theme.ClockTheme
@@ -80,6 +89,21 @@ class WidgetConfigActivity : ComponentActivity() {
         } else {
             loadGlobalBgColor(this)
         }
+        val initialTextColor = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            loadTextColor(this, appWidgetId)
+        } else {
+            loadGlobalTextColor(this)
+        }
+        val initialAlignment = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            loadAlignment(this, appWidgetId)
+        } else {
+            loadGlobalAlignment(this)
+        }
+        val initialIs24Hour = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            loadIs24Hour(this, appWidgetId)
+        } else {
+            loadGlobalIs24Hour(this)
+        }
 
         setContent {
             ClockTheme {
@@ -89,14 +113,16 @@ class WidgetConfigActivity : ComponentActivity() {
                         initialTimePercent = initialTimePercent,
                         initialDatePercent = initialDatePercent,
                         initialBgColor = initialBgColor,
+                        initialTextColor = initialTextColor,
+                        initialAlignment = initialAlignment,
+                        initialIs24Hour = initialIs24Hour,
                         isEditing = appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID,
-                    ) { timePercent, datePercent, bgColor ->
-                        val textColor = if (isColorLight(bgColor)) Color(0xFF1F2937) else Color.White
-                        saveGlobalConfig(this, timePercent, datePercent, bgColor, textColor)
+                    ) { timePercent, datePercent, bgColor, textColor, alignment, is24Hour ->
+                        saveGlobalConfig(this, timePercent, datePercent, bgColor, textColor, alignment, is24Hour)
                         val appWidgetManager = AppWidgetManager.getInstance(this)
 
                         if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                            saveWidgetConfig(this, appWidgetId, timePercent, datePercent, bgColor, textColor)
+                            saveWidgetConfig(this, appWidgetId, timePercent, datePercent, bgColor, textColor, alignment, is24Hour)
                             DigitalClockWidget.updateAppWidget(this, appWidgetManager, appWidgetId)
 
                             val resultValue = Intent().apply {
@@ -108,7 +134,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             val myProvider = ComponentName(this, DigitalClockWidget::class.java)
                             val ids = appWidgetManager.getAppWidgetIds(myProvider)
                             for (id in ids) {
-                                saveWidgetConfig(this, id, timePercent, datePercent, bgColor, textColor)
+                                saveWidgetConfig(this, id, timePercent, datePercent, bgColor, textColor, alignment, is24Hour)
                                 DigitalClockWidget.updateAppWidget(this, appWidgetManager, id)
                             }
                             setResult(RESULT_OK)
@@ -124,36 +150,40 @@ class WidgetConfigActivity : ComponentActivity() {
         private const val PREFS_NAME = "com.example.clock.DigitalClockWidget"
         private const val PREF_PREFIX_KEY = "widget_"
 
-        fun saveWidgetConfig(context: Context, appWidgetId: Int, timePercent: Float, datePercent: Float, bgColor: Color, textColor: Color) {
+        fun saveWidgetConfig(context: Context, appWidgetId: Int, timePercent: Float, datePercent: Float, bgColor: Color, textColor: Color, alignment: Int, is24Hour: Boolean) {
             val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             prefs.edit().apply {
                 putFloat("${PREF_PREFIX_KEY}_time_pct_$appWidgetId", timePercent)
                 putFloat("${PREF_PREFIX_KEY}_date_pct_$appWidgetId", datePercent)
                 putInt("${PREF_PREFIX_KEY}_bgcolor_$appWidgetId", bgColor.toArgb())
                 putInt("${PREF_PREFIX_KEY}_textcolor_$appWidgetId", textColor.toArgb())
+                putInt("${PREF_PREFIX_KEY}_alignment_$appWidgetId", alignment)
+                putBoolean("${PREF_PREFIX_KEY}_is24h_$appWidgetId", is24Hour)
                 apply()
             }
         }
 
-        fun saveGlobalConfig(context: Context, timePercent: Float, datePercent: Float, bgColor: Color, textColor: Color) {
+        fun saveGlobalConfig(context: Context, timePercent: Float, datePercent: Float, bgColor: Color, textColor: Color, alignment: Int, is24Hour: Boolean) {
             val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             prefs.edit().apply {
                 putFloat("${PREF_PREFIX_KEY}_global_time_pct", timePercent)
                 putFloat("${PREF_PREFIX_KEY}_global_date_pct", datePercent)
                 putInt("${PREF_PREFIX_KEY}_global_bgcolor", bgColor.toArgb())
                 putInt("${PREF_PREFIX_KEY}_global_textcolor", textColor.toArgb())
+                putInt("${PREF_PREFIX_KEY}_global_alignment", alignment)
+                putBoolean("${PREF_PREFIX_KEY}_global_is24h", is24Hour)
                 apply()
             }
         }
 
         fun loadGlobalTimePercent(context: Context): Float {
             val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            return prefs.getFloat("${PREF_PREFIX_KEY}_global_time_pct", 70f)
+            return prefs.getFloat("${PREF_PREFIX_KEY}_global_time_pct", 60f)
         }
 
         fun loadGlobalDatePercent(context: Context): Float {
             val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            return prefs.getFloat("${PREF_PREFIX_KEY}_global_date_pct", 70f)
+            return prefs.getFloat("${PREF_PREFIX_KEY}_global_date_pct", 80f)
         }
 
         fun loadGlobalBgColor(context: Context): Color {
@@ -166,6 +196,16 @@ class WidgetConfigActivity : ComponentActivity() {
             val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             val colorInt = prefs.getInt("${PREF_PREFIX_KEY}_global_textcolor", android.graphics.Color.WHITE)
             return Color(colorInt)
+        }
+
+        fun loadGlobalAlignment(context: Context): Int {
+            val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            return prefs.getInt("${PREF_PREFIX_KEY}_global_alignment", 1) // default: center
+        }
+
+        fun loadGlobalIs24Hour(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            return prefs.getBoolean("${PREF_PREFIX_KEY}_global_is24h", true)
         }
 
         fun loadTimePercent(context: Context, appWidgetId: Int): Float {
@@ -182,14 +222,22 @@ class WidgetConfigActivity : ComponentActivity() {
             return loadGlobalDatePercent(context)
         }
 
+        fun loadIs24Hour(context: Context, appWidgetId: Int): Boolean {
+            val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            if (prefs.contains("${PREF_PREFIX_KEY}_is24h_$appWidgetId")) {
+                return prefs.getBoolean("${PREF_PREFIX_KEY}_is24h_$appWidgetId", true)
+            }
+            return loadGlobalIs24Hour(context)
+        }
+
         fun loadTimeSize(context: Context, appWidgetId: Int): Float {
-            val pct = loadTimePercent(context, appWidgetId)
-            return (pct / 100f) * 64f
+            val pct = loadTimePercent(context, appWidgetId).coerceIn(50f, 100f)
+            return 36f + (((pct - 50f) / 50f) * (80f - 36f))
         }
 
         fun loadDateSize(context: Context, appWidgetId: Int): Float {
-            val pct = loadDatePercent(context, appWidgetId)
-            return (pct / 100f) * 22f
+            val pct = loadDatePercent(context, appWidgetId).coerceIn(80f, 100f)
+            return 16f + (((pct - 80f) / 20f) * (32f - 16f))
         }
 
         fun loadBgColor(context: Context, appWidgetId: Int): Color {
@@ -206,6 +254,13 @@ class WidgetConfigActivity : ComponentActivity() {
             return loadGlobalTextColor(context)
         }
 
+        fun loadAlignment(context: Context, appWidgetId: Int): Int {
+            val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            val specific = prefs.getInt("${PREF_PREFIX_KEY}_alignment_$appWidgetId", -1)
+            if (specific != -1) return specific
+            return loadGlobalAlignment(context)
+        }
+
         fun deleteWidgetConfig(context: Context, appWidgetId: Int) {
             val prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             prefs.edit().apply {
@@ -213,6 +268,8 @@ class WidgetConfigActivity : ComponentActivity() {
                 remove("${PREF_PREFIX_KEY}_date_pct_$appWidgetId")
                 remove("${PREF_PREFIX_KEY}_bgcolor_$appWidgetId")
                 remove("${PREF_PREFIX_KEY}_textcolor_$appWidgetId")
+                remove("${PREF_PREFIX_KEY}_alignment_$appWidgetId")
+                remove("${PREF_PREFIX_KEY}_is24h_$appWidgetId")
                 apply()
             }
         }
@@ -231,24 +288,30 @@ class WidgetConfigActivity : ComponentActivity() {
 @Composable
 fun WidgetConfigScreen(
     modifier: Modifier = Modifier,
-    initialTimePercent: Float = 70f,
-    initialDatePercent: Float = 70f,
+    initialTimePercent: Float = 60f,
+    initialDatePercent: Float = 80f,
     initialBgColor: Color = Color(0x00000000),
+    initialTextColor: Color = Color.White,
+    initialAlignment: Int = 1,
+    initialIs24Hour: Boolean = true,
     isEditing: Boolean = false,
-    onSave: (Float, Float, Color) -> Unit,
+    onSave: (Float, Float, Color, Color, Int, Boolean) -> Unit,
 ) {
-    var timePercent by remember { mutableFloatStateOf(initialTimePercent) }
-    var datePercent by remember { mutableFloatStateOf(initialDatePercent) }
+    var timePercent by remember { mutableFloatStateOf(initialTimePercent.coerceIn(50f, 100f)) }
+    var datePercent by remember { mutableFloatStateOf(initialDatePercent.coerceIn(80f, 100f)) }
     var selectedBgColor by remember { mutableStateOf(initialBgColor) }
+    var selectedTextColor by remember { mutableStateOf(initialTextColor) }
+    var alignment by remember { mutableIntStateOf(initialAlignment.coerceIn(0, 2)) }
+    var is24Hour by remember { mutableStateOf(initialIs24Hour) }
 
-    val sampleTime = "14:35:08"
+    val scrollState = rememberScrollState()
+
+    val sampleTime = if (is24Hour) "14:35:08" else "02:35:08"
     val sampleDate = "22. November, Sunday"
 
-    // Relatívna veľkosť písma v sp z percent (100% = max 64sp pre čas, 22sp pre dátum)
-    val timeSp = (timePercent / 100f) * 64f
-    val dateSp = (datePercent / 100f) * 22f
+    val timeSp = 36f + (((timePercent - 50f) / 50f) * (80f - 36f))
+    val dateSp = 16f + (((datePercent - 80f) / 20f) * (32f - 16f))
 
-    // 20 farieb, pričom 1. je transparentná (default)
     val widgetColors = listOf(
         Color(0x00000000), // 1. Transparentné (Default)
         Color(0xD91E1E2C), // 2. Pôvodná polopriehľadná tmavej modro-fialová
@@ -272,13 +335,33 @@ fun WidgetConfigScreen(
         Color(0xCCFEF3C7), // 20. Pastelová žltá (Amber light)
     )
 
-    val isTransparent = selectedBgColor.alpha < 0.1f
-    val isLightBg = WidgetConfigActivity.isColorLight(selectedBgColor)
-    val textColor = if (isLightBg) Color(0xFF1F2937) else Color.White
-    val dateTextColor = if (isLightBg) Color(0xFF4B5563) else Color.White.copy(alpha = 0.8f)
+    val textColors = listOf(
+        Color(0xFFFFFFFF), // 1. Biela
+        Color(0xFFF3F4F6), // 2. Off-white
+        Color(0xFFE5E7EB), // 3. Veľmi svetlá sivá
+        Color(0xFFD1D5DB), // 4. Svetlá sivá
+        Color(0xFF9CA3AF), // 5. Stredná sivá
+        Color(0xFF6B7280), // 6. Sivá
+        Color(0xFF4B5563), // 7. Tmavá sivá
+        Color(0xFF374151), // 8. Charcoal
+        Color(0xFF1F2937), // 9. Hlboká tmavá sivá
+        Color(0xFF000000), // 10. Čierna
+    )
 
-    // V náhľade použijeme pekný kontrastný podklad, ak je zvolená priehľadnosť, aby bol text viditeľný
+    val isTransparent = selectedBgColor.alpha < 0.1f
     val previewContainerColor = if (isTransparent) Color(0xFF2A2A3D) else selectedBgColor
+    val dateTextColor = selectedTextColor.copy(alpha = 0.8f)
+
+    val horizontalAlignment = when (alignment) {
+        0 -> Alignment.Start
+        2 -> Alignment.End
+        else -> Alignment.CenterHorizontally
+    }
+    val textAlign = when (alignment) {
+        0 -> TextAlign.Left
+        2 -> TextAlign.Right
+        else -> TextAlign.Center
+    }
 
     Column(
         modifier = modifier
@@ -287,23 +370,57 @@ fun WidgetConfigScreen(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(scrollState),
         ) {
-            Text(
-                text = stringResource(R.string.config_title),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.config_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // Hlavička s nadpisom a Reset tlačidlom
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.config_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.config_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        is24Hour = true
+                        timePercent = 60f
+                        datePercent = 80f
+                        alignment = 1
+                        selectedTextColor = Color.White
+                        selectedBgColor = Color(0x00000000)
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.reset_button),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Živý náhľad widgetu s horizontálnym rozložením v 1 riadku (čas + dátum vedľa seba pre výšku 1)
+            // Živý náhľad widgetu
             Card(
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                 colors = CardDefaults.cardColors(
@@ -321,7 +438,7 @@ fun WidgetConfigScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    horizontalAlignment = horizontalAlignment,
                 ) {
                     if (isTransparent) {
                         Text(
@@ -332,36 +449,187 @@ fun WidgetConfigScreen(
                             modifier = Modifier.padding(bottom = 6.dp),
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Text(
+                        text = sampleTime,
+                        fontSize = timeSp.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = selectedTextColor,
+                        textAlign = textAlign,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = sampleDate,
+                        fontSize = dateSp.sp,
+                        color = dateTextColor,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 1. Formát času (24h / 12h) - na prvom mieste
+            Text(
+                text = stringResource(R.string.time_format_label),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = { is24Hour = true },
+                    modifier = Modifier.weight(1f),
+                    colors = if (is24Hour) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                    border = if (!is24Hour) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+                ) {
+                    Text(
+                        text = stringResource(R.string.format_24h),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Button(
+                    onClick = { is24Hour = false },
+                    modifier = Modifier.weight(1f),
+                    colors = if (!is24Hour) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                    border = if (is24Hour) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+                ) {
+                    Text(
+                        text = stringResource(R.string.format_12h),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 2. Nastavenie veľkosti času
+            Text(
+                text = stringResource(R.string.time_size_label, timePercent.toInt()),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Slider(
+                value = timePercent,
+                onValueChange = { timePercent = it },
+                valueRange = 50f..100f,
+                steps = 50,
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 3. Nastavenie veľkosti dátumu
+            Text(
+                text = stringResource(R.string.date_size_label, datePercent.toInt()),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Slider(
+                value = datePercent,
+                onValueChange = { datePercent = it },
+                valueRange = 80f..100f,
+                steps = 20,
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 4. Zarovnanie textu (Vľavo, Na stred, Vpravo)
+            Text(
+                text = stringResource(R.string.alignment_label),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { alignment = 0 },
+                    modifier = Modifier.weight(1f),
+                    colors = if (alignment == 0) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                    border = if (alignment != 0) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+                ) {
+                    Text(
+                        text = stringResource(R.string.align_left),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Button(
+                    onClick = { alignment = 1 },
+                    modifier = Modifier.weight(1f),
+                    colors = if (alignment == 1) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                    border = if (alignment != 1) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+                ) {
+                    Text(
+                        text = stringResource(R.string.align_center),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Button(
+                    onClick = { alignment = 2 },
+                    modifier = Modifier.weight(1f),
+                    colors = if (alignment == 2) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors(),
+                    border = if (alignment != 2) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+                ) {
+                    Text(
+                        text = stringResource(R.string.align_right),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 5. Farba textu (10 odtieňov)
+            Text(
+                text = stringResource(R.string.text_color_label),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(textColors) { color ->
+                    val isSelected = color == selectedTextColor
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                            .clickable { selectedTextColor = color },
                     ) {
-                        Text(
-                            text = sampleTime,
-                            fontSize = timeSp.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor,
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = sampleDate,
-                            fontSize = dateSp.sp,
-                            color = dateTextColor,
-                        )
+                        Card(
+                            shape = CircleShape,
+                            border = BorderStroke(
+                                width = if (isSelected) 3.dp else 1.dp,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.5f),
+                            ),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {}
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Výber farby pozadia
+            // 6. Farba pozadia
             Text(
                 text = stringResource(R.string.bg_color_label),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -370,7 +638,7 @@ fun WidgetConfigScreen(
                     val isSelected = color == selectedBgColor
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(color)
                             .clickable { selectedBgColor = color },
@@ -387,40 +655,13 @@ fun WidgetConfigScreen(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Ovládač pre relatívnu veľkosť času v % (20% až 100%)
-            Text(
-                text = stringResource(R.string.time_size_label, timePercent.toInt()),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Slider(
-                value = timePercent,
-                onValueChange = { timePercent = it },
-                valueRange = 20f..100f,
-                steps = 80,
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Ovládač pre relatívnu veľkosť dátumu v % (20% až 100%)
-            Text(
-                text = stringResource(R.string.date_size_label, datePercent.toInt()),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Slider(
-                value = datePercent,
-                onValueChange = { datePercent = it },
-                valueRange = 20f..100f,
-                steps = 80,
-            )
+            Spacer(modifier = Modifier.height(24.dp))
         }
 
+        Spacer(modifier = Modifier.height(16.dp))
+
         Button(
-            onClick = { onSave(timePercent, datePercent, selectedBgColor) },
+            onClick = { onSave(timePercent, datePercent, selectedBgColor, selectedTextColor, alignment, is24Hour) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),

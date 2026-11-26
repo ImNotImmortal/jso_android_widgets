@@ -10,10 +10,19 @@
     <string name="close_app_button">Zatvoriť aplikáciu</string>
     <string name="widget_instruction">Widget môžete pridať aj dlhým podržaním prsta na domovskej obrazovke, výberom položky \'Widgety\' a vyhľadaním \'My simple time and date\'.</string>
     <string name="config_title">Nastavenie widgetu</string>
-    <string name="config_desc">Prispôsobte si relatívnu veľkosť a pozadie. Veľkosť widgetu sa prispôsobí automaticky.</string>
+    <string name="config_desc">Prispôsobte si veľkosť písma, farbu textu, formát času a pozadie.</string>
+    <string name="reset_button">Obnoviť</string>
     <string name="time_size_label">Veľkosť času: %d %%</string>
     <string name="date_size_label">Veľkosť dátumu: %d %%</string>
+    <string name="time_format_label">Formát času</string>
+    <string name="format_24h">24-hodinový (23:59:59)</string>
+    <string name="format_12h">12-hodinový (11:59:59)</string>
     <string name="bg_color_label">Pozadie widgetu</string>
+    <string name="text_color_label">Farba textu</string>
+    <string name="alignment_label">Zarovnanie textu</string>
+    <string name="align_left">Vľavo</string>
+    <string name="align_center">Na stred</string>
+    <string name="align_right">Vpravo</string>
     <string name="save_changes">Uložiť zmeny</string>
     <string name="save_and_add_widget">Uložiť a pridať widget</string>
 </resources>

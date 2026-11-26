@@ -1,12 +1,16 @@
 package com.example.clock
 
+import android.app.Activity
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -39,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +70,10 @@ import kotlin.time.Duration.Companion.seconds
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra("EXTRA_FINISH_APP", false) == true) {
+            finish()
+            return
+        }
         enableEdgeToEdge()
         setContent {
             ClockTheme {
@@ -73,6 +83,13 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("EXTRA_FINISH_APP", false)) {
+            finish()
+        }
+    }
 }
 
 @Composable
@@ -80,16 +97,24 @@ fun ClockScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Dynamická veľkosť písma načítaná z nastavení widgetu
-    var timeSize by remember { mutableFloatStateOf(WidgetConfigActivity.loadGlobalTimeSize(context)) }
-    var dateSize by remember { mutableFloatStateOf(WidgetConfigActivity.loadGlobalDateSize(context)) }
+    // Načítanie kompletných nastavení z konfigurácie widgetu
+    var timeSize by remember { mutableFloatStateOf(WidgetConfigActivity.loadTimeSize(context, AppWidgetManager.INVALID_APPWIDGET_ID)) }
+    var dateSize by remember { mutableFloatStateOf(WidgetConfigActivity.loadDateSize(context, AppWidgetManager.INVALID_APPWIDGET_ID)) }
+    var bgColor by remember { mutableStateOf(WidgetConfigActivity.loadGlobalBgColor(context)) }
+    var textColor by remember { mutableStateOf(WidgetConfigActivity.loadGlobalTextColor(context)) }
+    var is24Hour by remember { mutableStateOf(WidgetConfigActivity.loadGlobalIs24Hour(context)) }
+
+    val widgetInstruction = stringResource(R.string.widget_instruction)
 
     // Automatická aktualizácia náhľadu pri návrate z nastavení
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                timeSize = WidgetConfigActivity.loadGlobalTimeSize(context)
-                dateSize = WidgetConfigActivity.loadGlobalDateSize(context)
+                timeSize = WidgetConfigActivity.loadTimeSize(context, AppWidgetManager.INVALID_APPWIDGET_ID)
+                dateSize = WidgetConfigActivity.loadDateSize(context, AppWidgetManager.INVALID_APPWIDGET_ID)
+                bgColor = WidgetConfigActivity.loadGlobalBgColor(context)
+                textColor = WidgetConfigActivity.loadGlobalTextColor(context)
+                is24Hour = WidgetConfigActivity.loadGlobalIs24Hour(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -108,12 +133,19 @@ fun ClockScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val timePattern = if (is24Hour) "HH:mm:ss" else "h:mm:ss"
+    val timeFormat = remember(is24Hour) { SimpleDateFormat(timePattern, Locale.getDefault()) }
     val dateFormat = remember { SimpleDateFormat("d. MMMM, EEEE", Locale.getDefault()) }
 
     val formattedTime = timeFormat.format(Date(currentTime))
     val formattedDate = dateFormat.format(Date(currentTime))
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+
+    val isTransparent = bgColor.alpha < 0.1f
+    val previewContainerColor = if (isTransparent) Color(0xFF2A2A3D) else bgColor
+    val isLightBg = WidgetConfigActivity.isColorLight(bgColor)
+    val displayTextColor = if (isLightBg) Color(0xFF1F2937) else textColor
+    val displayDateColor = if (isLightBg) Color(0xFF4B5563) else textColor.copy(alpha = 0.8f)
 
     Column(
         modifier = modifier
@@ -122,43 +154,89 @@ fun ClockScreen(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Hlavička s informáciou o offline stave
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer
-            ),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
+        // Horná časť s offline kartou a kartou so srdiečkom
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Hlavička s informáciou o offline stave
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = stringResource(R.string.offline_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
                     )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.offline_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = stringResource(R.string.offline_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Druhá informačná karta so srdiečkami a textom "I LOVE YOU!" - transparentné pozadie
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = Color.Transparent
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = null,
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.offline_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                        text = "I LOVE YOU!",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = null,
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
 
-        // Stredná časť: Nadpis náhľadu (zväčšený a centrovaný), Karta s časom/dátumom a Tlačidlo nastavení pod ním
+        // Stredná časť: Nadpis náhľadu, Karta s časom/dátumom (presne podľa nastavení) a Tlačidlo nastavení pod ním
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -176,34 +254,46 @@ fun ClockScreen(modifier: Modifier = Modifier) {
                     .padding(bottom = 12.dp)
             )
 
-            // Hlavné zobrazenie hodín (Náhľad času a dátumu)
+            // Hlavné zobrazenie hodín (Náhľad času a dátumu zhodný s nastaveniami)
             Card(
                 elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF1E1E2C)
+                    containerColor = previewContainerColor
                 ),
                 shape = RoundedCornerShape(28.dp),
+                border = if (isTransparent) {
+                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                } else null,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
+                        .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    if (isTransparent) {
+                        Text(
+                            text = "TRANSPARENTNÉ POZADIE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                    }
                     Text(
                         text = formattedTime,
                         fontSize = timeSize.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = displayTextColor
                     )
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
                         text = formattedDate,
                         fontSize = dateSize.sp,
-                        color = Color.White.copy(alpha = 0.8f),
+                        color = displayDateColor,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -245,9 +335,30 @@ fun ClockScreen(modifier: Modifier = Modifier) {
         ) {
             Button(
                 onClick = {
-                    val appWidgetManager = AppWidgetManager.getInstance(context)
-                    val myProvider = ComponentName(context, DigitalClockWidget::class.java)
-                    appWidgetManager.requestPinAppWidget(myProvider, null, null)
+                    val currentActivity = (context as? Activity) ?: return@Button
+                    val appWidgetManager = AppWidgetManager.getInstance(currentActivity)
+                    val myProvider = ComponentName(currentActivity, DigitalClockWidget::class.java)
+
+                    if (appWidgetManager.isRequestPinAppWidgetSupported) {
+                        try {
+                            val successCallback = PendingIntent.getBroadcast(
+                                currentActivity,
+                                0,
+                                Intent(currentActivity, DigitalClockWidget::class.java).apply {
+                                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                                },
+                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            )
+                            val pinned = appWidgetManager.requestPinAppWidget(myProvider, Bundle(), successCallback)
+                            if (!pinned) {
+                                Toast.makeText(currentActivity, widgetInstruction, Toast.LENGTH_LONG).show()
+                            }
+                        } catch (_: Exception) {
+                            Toast.makeText(currentActivity, widgetInstruction, Toast.LENGTH_LONG).show()
+                        }
+                    } else {
+                        Toast.makeText(currentActivity, widgetInstruction, Toast.LENGTH_LONG).show()
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -267,7 +378,7 @@ fun ClockScreen(modifier: Modifier = Modifier) {
             // Tlačidlo na zatvorenie aplikácie
             OutlinedButton(
                 onClick = {
-                    (context as? android.app.Activity)?.finish()
+                    (context as? Activity)?.finish()
                 },
                 modifier = Modifier
                     .fillMaxWidth()

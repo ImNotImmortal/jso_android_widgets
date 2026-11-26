@@ -10,10 +10,19 @@
     <string name="close_app_button">Close application</string>
     <string name="widget_instruction">You can also add the widget by long pressing on the home screen, selecting \'Widgets\' and searching for \'My simple time and date\'.</string>
     <string name="config_title">Widget Settings</string>
-    <string name="config_desc">Customize relative size and background. Widget size will adjust automatically.</string>
+    <string name="config_desc">Customize font size, text color, time format, and background.</string>
+    <string name="reset_button">Reset</string>
     <string name="time_size_label">Time size: %d%%</string>
     <string name="date_size_label">Date size: %d%%</string>
+    <string name="time_format_label">Time format</string>
+    <string name="format_24h">24-hour (23:59:59)</string>
+    <string name="format_12h">12-hour (11:59:59)</string>
     <string name="bg_color_label">Widget background</string>
+    <string name="text_color_label">Text color</string>
+    <string name="alignment_label">Text alignment</string>
+    <string name="align_left">Left</string>
+    <string name="align_center">Center</string>
+    <string name="align_right">Right</string>
     <string name="save_changes">Save changes</string>
     <string name="save_and_add_widget">Save and add widget</string>
 </resources>
